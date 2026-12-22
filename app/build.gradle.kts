@@ -12,8 +12,8 @@ android {
         applicationId = "com.tomatik.blissstore"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         buildConfigField("String", "SUPABASE_URL", "\"${providers.gradleProperty("SUPABASE_URL").get()}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${providers.gradleProperty("SUPABASE_KEY").get()}\"")
         buildConfigField("boolean", "PRIVILEGED_INSTALL", providers.gradleProperty("PRIVILEGED_INSTALL").get())
