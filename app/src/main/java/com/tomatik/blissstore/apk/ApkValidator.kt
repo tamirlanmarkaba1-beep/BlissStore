@@ -19,11 +19,15 @@ class InvalidApkException(message: String) : Exception(message)
 
 object ApkValidator {
     const val MIME = "application/vnd.android.package-archive"
-    private val allowedMime = setOf(MIME, "application/octet-stream")
+    private val allowedMime = setOf(MIME, "application/octet-stream", "binary/octet-stream")
 
     fun checkNameAndMime(fileName: String, mime: String?) {
         if (!fileName.lowercase().endsWith(".apk")) throw InvalidApkException("Принимаются только файлы .apk")
-        if (mime != null && mime.substringBefore(';').trim() !in allowedMime) {
+        checkMime(mime)
+    }
+
+    fun checkMime(mime: String?) {
+        if (mime != null && mime.substringBefore(';').trim().lowercase() !in allowedMime) {
             throw InvalidApkException("Неверный тип файла: $mime")
         }
     }

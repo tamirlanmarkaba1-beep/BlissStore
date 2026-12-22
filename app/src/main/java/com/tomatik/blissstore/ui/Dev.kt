@@ -29,7 +29,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.util.UUID
 
-private const val MAX_APK = 50L * 1024 * 1024
+private const val MAX_APK = 1024L * 1024 * 1024
+private const val DIRECT_LIMIT = 45L * 1024 * 1024 // больше этого размера файл выкладывается по ссылке
 private const val MAX_ICON = 2 * 1024 * 1024
 
 @Composable
@@ -48,7 +49,9 @@ fun DevScreen(nav: NavController) {
     val companies = rememberLoad(session?.userId) { Api.myCompanies() }
     val list = companies.data.orEmpty()
     val company = list.firstOrNull { it.id == DevSelection.companyId } ?: list.firstOrNull()
-    LaunchedEffect(companies.data) { if (companies.data != null) DevSelection.companyId = company?.id }
+    LaunchedEffect(companies.data) {
+        if (companies.data != null) { DevSelection.companyId = company?.id; DevSelection.canPublish = company?.isOwnerCompany == true }
+    }
     val apps = rememberLoad(company?.id) { company?.let { Api.companyApps(it.id) } ?: emptyList() }
 
     Column(Modifier.fillMaxSize()) {
@@ -69,7 +72,11 @@ fun DevScreen(nav: NavController) {
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp)) {
             item {
-                if (company != null) PillButton(
+                if (company != null && !company.isOwnerCompany) Text(
+                    "Публиковать приложения может только tomatik Ltd.", color = TextDim,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+                if (company != null && company.isOwnerCompany) PillButton(
                     "+ создать приложение",
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 ) { nav.navigate("publish/${company.id}/new") }
@@ -84,7 +91,7 @@ fun DevScreen(nav: NavController) {
                 LoaderStatus(apps)
             }
             val items = apps.data.orEmpty()
-            if (company != null && items.isEmpty() && !apps.loading) item {
+            if (company != null && company.isOwnerCompany && items.isEmpty() && !apps.loading) item {
                 Text(
                     "Приложений пока нет. Нажмите «создать приложение», выберите APK, и после проверки модератором оно появится в магазине.",
                     color = TextDim, modifier = Modifier.padding(24.dp),
@@ -185,7 +192,7 @@ private suspend fun importApk(c: Context, uri: Uri): Pair<File, ApkInfo> = withC
                 val n = input.read(buf)
                 if (n < 0) break
                 total += n
-                if (total > MAX_APK) throw InvalidApkException("APK больше 50 МБ")
+                if (total > MAX_APK) throw InvalidApkException("APK больше 1 ГБ")
                 out.write(buf, 0, n)
             }
         }
@@ -202,6 +209,7 @@ fun AppEditor(nav: NavController, companyId: String, id: String?) {
     var category by remember { mutableStateOf(CATEGORIES.last()) }
     var icon by remember { mutableStateOf<Uri?>(null) }
     var apk by remember { mutableStateOf<Pair<File, ApkInfo>?>(null) }
+    var apkUrl by remember { mutableStateOf("") }
     val old = rememberLoad(id) {
         id?.let { Api.app(it) }?.also { name = it.name; short = it.shortDesc; about = it.description; category = it.category }
     }
@@ -227,6 +235,12 @@ fun AppEditor(nav: NavController, companyId: String, id: String?) {
             }
             apk?.let { (file, i) -> Text("${i.packageName} · ${i.versionName} (${i.versionCode}) · ${formatSize(file.length())}", color = TextDim) }
             importing.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Field(apkUrl, "ссылка на APK (обязательно, если файл больше 45 МБ)", 500) { apkUrl = it.trim() }
+            Text(
+                "Выложите APK в GitHub Releases и вставьте прямую ссылку на файл .apk. " +
+                    "Подпись и контрольная сумма проверяются при скачивании.",
+                color = TextDim, style = MaterialTheme.typography.bodySmall,
+            )
             TextButton({ pickIcon.launch("image/*") }) { Text(if (icon == null) "выбрать иконку" else "иконка выбрана") }
             Field(name, "название", 50) { name = it }
             Field(short, "краткое описание", 80) { short = it }
@@ -243,20 +257,42 @@ fun AppEditor(nav: NavController, companyId: String, id: String?) {
                         require(picked.second.packageName == prev.packageName) { "Пакет должен быть ${prev.packageName}" }
                         require(picked.second.versionCode > prev.versionCode) { "versionCode должен быть больше ${prev.versionCode}" }
                     }
+                    val link = apkUrl.trim()
+                    if (picked != null) {
+                        if (link.isEmpty()) {
+                            check(picked.first.length() <= DIRECT_LIMIT) { "Файл больше 45 МБ: вставьте ссылку на APK (GitHub Releases)" }
+                        } else {
+                            require(link.startsWith("https://")) { "Ссылка должна начинаться с https://" }
+                            require(link.substringBefore('#').substringBefore('?').lowercase().endsWith(".apk")) {
+                                "Ссылка должна вести на файл .apk"
+                            }
+                            Api.checkExternal(link, picked.first.length())
+                        }
+                    }
                     val uploaded = mutableListOf<Pair<String, String>>()
                     try {
                         val iconPath = icon?.let { uri -> uploadIcon(context, companyId, uri).also { uploaded += "bs-app-icons" to it } }
                             ?: prev?.iconPath
-                        val apkPath = if (picked != null) {
-                            "$companyId/${UUID.randomUUID()}.apk".also {
-                                Api.upload("bs-apk-files", it, picked.first.asRequestBody(ApkValidator.MIME.toMediaType()))
-                                uploaded += "bs-apk-files" to it
+                        var apkPath = prev?.apkPath
+                        var url = prev?.apkUrl
+                        var size = prev?.apkSize ?: 0L
+                        if (picked != null) {
+                            size = picked.first.length()
+                            if (link.isEmpty()) {
+                                url = null
+                                apkPath = "$companyId/${UUID.randomUUID()}.apk".also {
+                                    Api.upload("bs-apk-files", it, picked.first.asRequestBody(ApkValidator.MIME.toMediaType()))
+                                    uploaded += "bs-apk-files" to it
+                                }
+                            } else {
+                                apkPath = null
+                                url = link
                             }
-                        } else prev!!.apkPath
+                        }
                         val info = picked?.second
                         Api.submitApp(
                             id, companyId, name.trim(), info?.packageName ?: prev!!.packageName, short.trim(), about.trim(),
-                            category, iconPath, apkPath, info?.versionName ?: prev!!.versionName,
+                            category, iconPath, apkPath, url, size, info?.versionName ?: prev!!.versionName,
                             info?.versionCode ?: prev!!.versionCode, info?.sha256 ?: prev!!.sha256,
                             info?.certSha256 ?: prev!!.certSha256,
                         )
@@ -266,7 +302,7 @@ fun AppEditor(nav: NavController, companyId: String, id: String?) {
                     }
                     // старые файлы больше не нужны
                     if (prev != null) {
-                        if (picked != null) runCatching { Api.removeFile("bs-apk-files", prev.apkPath) }
+                        if (picked != null) prev.apkPath?.let { runCatching { Api.removeFile("bs-apk-files", it) } }
                         if (icon != null) prev.iconPath?.let { runCatching { Api.removeFile("bs-app-icons", it) } }
                     }
                     picked?.first?.delete()

@@ -193,20 +193,21 @@ object Api {
 
     suspend fun submitApp(
         id: String?, companyId: String, name: String, packageName: String, shortDesc: String, description: String,
-        category: String, iconPath: String?, apkPath: String, versionName: String, versionCode: Long,
-        sha256: String, certSha256: String,
+        category: String, iconPath: String?, apkPath: String?, apkUrl: String?, apkSize: Long, versionName: String,
+        versionCode: Long, sha256: String, certSha256: String,
     ) {
         rpc("bs_submit_app", buildJsonObject {
             put("p_id", id); put("p_company", companyId); put("p_name", name); put("p_package", packageName)
             put("p_short", shortDesc); put("p_description", description); put("p_category", category)
-            put("p_icon_path", iconPath); put("p_apk_path", apkPath); put("p_version_name", versionName)
+            put("p_icon_path", iconPath); put("p_apk_path", apkPath); put("p_apk_url", apkUrl)
+            put("p_apk_size", apkSize); put("p_version_name", versionName)
             put("p_version_code", versionCode); put("p_sha256", sha256); put("p_cert_sha256", certSha256)
         })
     }
 
     suspend fun moderate(app: StoreApp, approve: Boolean, reason: String) {
         rpc("bs_moderate_app", buildJsonObject {
-            put("p_app", app.id); put("p_approve", approve); put("p_reason", reason); put("p_apk_path", app.apkPath)
+            put("p_app", app.id); put("p_approve", approve); put("p_reason", reason); put("p_apk_path", app.apkPath ?: app.apkUrl)
         })
     }
 
@@ -244,6 +245,21 @@ object Api {
 
     suspend fun removeFile(bucket: String, path: String) {
         call { request("$base/storage/v1/object/$bucket/$path", it).delete().build() }
+    }
+
+    /** Проверяет, что внешняя ссылка публична и ведёт на файл нужного размера */
+    suspend fun checkExternal(url: String, expectedSize: Long) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("Range", "bytes=0-0").build()
+        http.newCall(request).execute().use { resp ->
+            if (resp.code != 200 && resp.code != 206) {
+                throw ApiException(resp.code, "Ссылка недоступна (HTTP ${resp.code}). Файл должен быть публичным")
+            }
+            val total = resp.header("Content-Range")?.substringAfter('/')?.toLongOrNull()
+                ?: resp.header("Content-Length")?.toLongOrNull()
+            if (total != null && total != expectedSize) {
+                throw ApiException(0, "Размер файла по ссылке ($total) не совпадает с выбранным APK ($expectedSize)")
+            }
+        }
     }
 
     suspend fun signedApkUrl(path: String): String {

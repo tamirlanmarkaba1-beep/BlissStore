@@ -28,6 +28,7 @@ data class DownloadTask(
     val sha256: String,
     val size: Long,
     val paused: Boolean = false,
+    val apkUrl: String? = null,
 )
 
 sealed interface DlState {
@@ -79,7 +80,12 @@ object Downloads {
     fun start(a: StoreApp) {
         val old = task(a.id)
         if (old != null && old.sha256 != a.sha256) { apk(a.id).delete(); part(a.id).delete() }
-        save(DownloadTask(a.id, a.name, a.packageName, a.category, a.apkPath, a.sha256, a.apkSize))
+        save(
+            DownloadTask(
+                appId = a.id, name = a.name, packageName = a.packageName, category = a.category,
+                apkPath = a.apkPath.orEmpty(), sha256 = a.sha256, size = a.apkSize, apkUrl = a.apkUrl,
+            ),
+        )
         if (apk(a.id).exists()) { set(a.id, DlState.Ready); install(a.id) } else enqueue(a.id)
     }
 

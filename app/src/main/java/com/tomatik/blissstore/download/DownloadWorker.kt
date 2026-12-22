@@ -68,7 +68,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         if (part.length() == task.size) return@coroutineScope
 
         val from = part.length()
-        val request = Request.Builder().url(Api.signedApkUrl(task.apkPath))
+        val request = Request.Builder().url(task.apkUrl ?: Api.signedApkUrl(task.apkPath))
         if (from > 0) request.header("Range", "bytes=$from-")
         val call = Api.http.newCall(request.build())
         // отмена корутины (пауза, отмена) прерывает блокирующее чтение
@@ -78,7 +78,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                ApkValidator.checkNameAndMime(task.apkPath, response.header("Content-Type"))
+                // имя файла внешней ссылки проверено при публикации, а содержимое проверяется ниже
+                if (task.apkUrl == null) ApkValidator.checkNameAndMime(task.apkPath, response.header("Content-Type"))
+                else ApkValidator.checkMime(response.header("Content-Type"))
                 val append = response.code == 206
                 var done = if (append) from else 0L
                 var mark = done

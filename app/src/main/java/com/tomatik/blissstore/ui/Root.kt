@@ -18,7 +18,10 @@ import androidx.navigation.compose.*
 import com.tomatik.blissstore.data.Prefs
 
 /** Компания, выбранная на вкладке DEV (кнопка «создать» добавляет приложение в неё) */
-object DevSelection { var companyId by mutableStateOf<String?>(null) }
+object DevSelection {
+    var companyId by mutableStateOf<String?>(null)
+    var canPublish by mutableStateOf(false)
+}
 
 private val TABS = listOf("home", "search", "dev", "settings")
 
@@ -76,7 +79,8 @@ private fun NavCapsule(nav: NavHostController, current: String, modifier: Modifi
                     .clickable {
                         if (tab == "dev" && selected) {
                             val c = DevSelection.companyId
-                            nav.navigate(if (c == null) "company/new" else "publish/$c/new")
+                            if (c == null) nav.navigate("company/new")
+                            else if (DevSelection.canPublish) nav.navigate("publish/$c/new")
                         } else if (!selected) nav.tab(tab)
                     }
                     .padding(horizontal = if (selected) 24.dp else 12.dp, vertical = 14.dp),
