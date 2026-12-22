@@ -151,31 +151,31 @@ object Api {
     }
 
     suspend fun catalog(order: String = "created_at.desc"): List<StoreApp> =
-        list("apps_catalog", "status" to "eq.approved", "order" to order, "limit" to "100")
+        list("bs_apps_catalog", "status" to "eq.approved", "order" to order, "limit" to "100")
 
     suspend fun search(q: String): List<StoreApp> {
         val clean = q.replace(Regex("[*%_\\\\]"), "").trim()
         if (clean.isEmpty()) return emptyList()
-        return list("apps_catalog", "status" to "eq.approved", "name" to "ilike.*$clean*", "order" to "downloads.desc", "limit" to "30")
+        return list("bs_apps_catalog", "status" to "eq.approved", "name" to "ilike.*$clean*", "order" to "downloads.desc", "limit" to "30")
     }
 
-    suspend fun app(id: String): StoreApp? = list<StoreApp>("apps_catalog", "id" to "eq.$id").firstOrNull()
+    suspend fun app(id: String): StoreApp? = list<StoreApp>("bs_apps_catalog", "id" to "eq.$id").firstOrNull()
     suspend fun companyApps(companyId: String): List<StoreApp> =
-        list("apps_catalog", "company_id" to "eq.$companyId", "order" to "created_at.desc")
-    suspend fun pendingApps(): List<StoreApp> = list("apps_catalog", "status" to "eq.pending", "order" to "updated_at.asc")
+        list("bs_apps_catalog", "company_id" to "eq.$companyId", "order" to "created_at.desc")
+    suspend fun pendingApps(): List<StoreApp> = list("bs_apps_catalog", "status" to "eq.pending", "order" to "updated_at.asc")
 
     suspend fun myCompanies(): List<Company> {
         val uid = _session.value?.userId ?: return emptyList()
-        return list("companies", "owner_id" to "eq.$uid", "order" to "created_at.asc")
+        return list("bs_companies", "owner_id" to "eq.$uid", "order" to "created_at.asc")
     }
-    suspend fun allCompanies(): List<Company> = list("companies", "order" to "name.asc")
+    suspend fun allCompanies(): List<Company> = list("bs_companies", "order" to "name.asc")
 
     suspend fun saveCompany(id: String?, name: String, description: String, logoPath: String?): Company {
         val body = buildJsonObject {
             put("name", name.trim()); put("description", description.trim()); put("logo_path", logoPath)
         }.toString()
         val text = call {
-            val url = "$base/rest/v1/companies" + if (id != null) "?id=eq.$id" else ""
+            val url = "$base/rest/v1/bs_companies" + if (id != null) "?id=eq.$id" else ""
             val b = request(url, it).header("Prefer", "return=representation")
             val rb = body.toRequestBody(JSON_TYPE)
             (if (id == null) b.post(rb) else b.patch(rb)).build()
@@ -185,18 +185,18 @@ object Api {
 
     suspend fun profile(): Profile? {
         val uid = _session.value?.userId ?: return null
-        return list<Profile>("profiles", "id" to "eq.$uid").firstOrNull()
+        return list<Profile>("bs_profiles", "id" to "eq.$uid").firstOrNull()
     }
 
     suspend fun permissions(): Permissions =
-        if (_session.value == null) Permissions() else json.decodeFromString(rpc("my_permissions"))
+        if (_session.value == null) Permissions() else json.decodeFromString(rpc("bs_my_permissions"))
 
     suspend fun submitApp(
         id: String?, companyId: String, name: String, packageName: String, shortDesc: String, description: String,
         category: String, iconPath: String?, apkPath: String, versionName: String, versionCode: Long,
         sha256: String, certSha256: String,
     ) {
-        rpc("submit_app", buildJsonObject {
+        rpc("bs_submit_app", buildJsonObject {
             put("p_id", id); put("p_company", companyId); put("p_name", name); put("p_package", packageName)
             put("p_short", shortDesc); put("p_description", description); put("p_category", category)
             put("p_icon_path", iconPath); put("p_apk_path", apkPath); put("p_version_name", versionName)
@@ -205,38 +205,38 @@ object Api {
     }
 
     suspend fun moderate(app: StoreApp, approve: Boolean, reason: String) {
-        rpc("moderate_app", buildJsonObject {
+        rpc("bs_moderate_app", buildJsonObject {
             put("p_app", app.id); put("p_approve", approve); put("p_reason", reason); put("p_apk_path", app.apkPath)
         })
     }
 
     suspend fun deleteApp(id: String, reason: String) {
-        val res = json.parseToJsonElement(rpc("delete_app", buildJsonObject { put("p_app", id); put("p_reason", reason) })).jsonObject
-        res["apk_path"]?.jsonPrimitive?.contentOrNull?.let { runCatching { removeFile("apk-files", it) } }
-        res["icon_path"]?.jsonPrimitive?.contentOrNull?.let { runCatching { removeFile("app-icons", it) } }
+        val res = json.parseToJsonElement(rpc("bs_delete_app", buildJsonObject { put("p_app", id); put("p_reason", reason) })).jsonObject
+        res["apk_path"]?.jsonPrimitive?.contentOrNull?.let { runCatching { removeFile("bs-apk-files", it) } }
+        res["icon_path"]?.jsonPrimitive?.contentOrNull?.let { runCatching { removeFile("bs-app-icons", it) } }
     }
 
-    suspend fun rate(appId: String, stars: Int) { rpc("rate_app", buildJsonObject { put("p_app", appId); put("p_stars", stars) }) }
-    suspend fun registerDownload(appId: String) { rpc("register_download", buildJsonObject { put("p_app", appId) }) }
+    suspend fun rate(appId: String, stars: Int) { rpc("bs_rate_app", buildJsonObject { put("p_app", appId); put("p_stars", stars) }) }
+    suspend fun registerDownload(appId: String) { rpc("bs_register_download", buildJsonObject { put("p_app", appId) }) }
 
-    suspend fun verificationRequests(): List<VerificationRequest> = list("verification_requests", "order" to "created_at.desc")
+    suspend fun verificationRequests(): List<VerificationRequest> = list("bs_verification_requests", "order" to "created_at.desc")
     suspend fun submitVerification(companyId: String, message: String) {
-        rpc("submit_verification", buildJsonObject { put("p_company", companyId); put("p_message", message) })
+        rpc("bs_submit_verification", buildJsonObject { put("p_company", companyId); put("p_message", message) })
     }
     suspend fun reviewVerification(requestId: String, approve: Boolean, note: String) {
-        rpc("review_verification", buildJsonObject { put("p_request", requestId); put("p_approve", approve); put("p_note", note) })
+        rpc("bs_review_verification", buildJsonObject { put("p_request", requestId); put("p_approve", approve); put("p_note", note) })
     }
     suspend fun setVerified(companyId: String, value: Boolean) {
-        rpc("set_verified", buildJsonObject { put("p_company", companyId); put("p_verified", value) })
+        rpc("bs_set_verified", buildJsonObject { put("p_company", companyId); put("p_verified", value) })
     }
     suspend fun setModerator(companyId: String, value: Boolean) {
-        rpc("set_moderator", buildJsonObject { put("p_company", companyId); put("p_enabled", value) })
+        rpc("bs_set_moderator", buildJsonObject { put("p_company", companyId); put("p_enabled", value) })
     }
-    suspend fun moderators(): Set<String> = list<ModeratorRow>("company_moderators").map { it.companyId }.toSet()
-    suspend fun logs(): List<LogEntry> = list("moderation_logs", "order" to "id.desc", "limit" to "50")
+    suspend fun moderators(): Set<String> = list<ModeratorRow>("bs_company_moderators").map { it.companyId }.toSet()
+    suspend fun logs(): List<LogEntry> = list("bs_moderation_logs", "order" to "id.desc", "limit" to "50")
 
     // ---------- Storage ----------
-    fun iconUrl(path: String?): String? = path?.let { "$base/storage/v1/object/public/app-icons/$it" }
+    fun iconUrl(path: String?): String? = path?.let { "$base/storage/v1/object/public/bs-app-icons/$it" }
 
     suspend fun upload(bucket: String, path: String, body: RequestBody) {
         call { request("$base/storage/v1/object/$bucket/$path", it).header("x-upsert", "false").post(body).build() }
@@ -248,7 +248,7 @@ object Api {
 
     suspend fun signedApkUrl(path: String): String {
         val text = call {
-            request("$base/storage/v1/object/sign/apk-files/$path", it)
+            request("$base/storage/v1/object/sign/bs-apk-files/$path", it)
                 .post("""{"expiresIn":3600}""".toRequestBody(JSON_TYPE)).build()
         }
         val signed = json.parseToJsonElement(text).jsonObject["signedURL"]?.jsonPrimitive?.contentOrNull

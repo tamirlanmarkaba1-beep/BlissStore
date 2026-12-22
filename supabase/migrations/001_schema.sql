@@ -1,12 +1,12 @@
 -- BlissStore: таблицы
-create table public.profiles (
+create table public.bs_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
   display_name text not null default '' check (char_length(display_name) <= 60),
   created_at timestamptz not null default now()
 );
 
-create table public.companies (
+create table public.bs_companies (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   name text not null check (char_length(btrim(name)) between 2 and 40),
@@ -16,18 +16,18 @@ create table public.companies (
   is_owner_company boolean not null default false,
   created_at timestamptz not null default now()
 );
-create unique index companies_name_uq on public.companies (lower(regexp_replace(name, '[^[:alnum:]]', '', 'g')));
-create unique index companies_single_owner on public.companies (is_owner_company) where is_owner_company;
+create unique index bs_companies_name_uq on public.bs_companies (lower(regexp_replace(name, '[^[:alnum:]]', '', 'g')));
+create unique index bs_companies_single_owner on public.bs_companies (is_owner_company) where is_owner_company;
 
-create table public.company_moderators (
-  company_id uuid primary key references public.companies(id) on delete cascade,
+create table public.bs_company_moderators (
+  company_id uuid primary key references public.bs_companies(id) on delete cascade,
   granted_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
 
-create table public.apps (
+create table public.bs_apps (
   id uuid primary key default gen_random_uuid(),
-  company_id uuid not null references public.companies(id) on delete cascade,
+  company_id uuid not null references public.bs_companies(id) on delete cascade,
   name text not null check (char_length(btrim(name)) between 1 and 50),
   package_name text not null unique check (package_name ~ '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$'),
   short_desc text not null default '' check (char_length(short_desc) <= 80),
@@ -48,24 +48,24 @@ create table public.apps (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index apps_status_idx on public.apps (status, created_at desc);
-create index apps_company_idx on public.apps (company_id);
+create index bs_apps_status_idx on public.bs_apps (status, created_at desc);
+create index bs_apps_company_idx on public.bs_apps (company_id);
 
-create table public.app_ratings (
-  app_id uuid not null references public.apps(id) on delete cascade,
+create table public.bs_app_ratings (
+  app_id uuid not null references public.bs_apps(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   stars int not null check (stars between 1 and 5),
   primary key (app_id, user_id)
 );
-create table public.app_downloads (
-  app_id uuid not null references public.apps(id) on delete cascade,
+create table public.bs_app_downloads (
+  app_id uuid not null references public.bs_apps(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   primary key (app_id, user_id)
 );
 
-create table public.verification_requests (
+create table public.bs_verification_requests (
   id uuid primary key default gen_random_uuid(),
-  company_id uuid not null references public.companies(id) on delete cascade,
+  company_id uuid not null references public.bs_companies(id) on delete cascade,
   message text not null default '' check (char_length(message) <= 1000),
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
   review_note text,
@@ -73,9 +73,9 @@ create table public.verification_requests (
   reviewed_at timestamptz,
   created_at timestamptz not null default now()
 );
-create unique index verification_one_pending on public.verification_requests (company_id) where status = 'pending';
+create unique index bs_verification_one_pending on public.bs_verification_requests (company_id) where status = 'pending';
 
-create table public.moderation_logs (
+create table public.bs_moderation_logs (
   id bigint generated always as identity primary key,
   actor_id uuid references auth.users(id) on delete set null,
   action text not null,
@@ -86,6 +86,6 @@ create table public.moderation_logs (
 );
 
 -- Витрина: приложение вместе с компанией. security_invoker сохраняет RLS.
-create view public.apps_catalog with (security_invoker = true) as
+create view public.bs_apps_catalog with (security_invoker = true) as
   select a.*, c.name as company_name, c.is_verified as company_verified
-  from public.apps a join public.companies c on c.id = a.company_id;
+  from public.bs_apps a join public.bs_companies c on c.id = a.company_id;

@@ -96,7 +96,7 @@ private fun displayName(c: Context, uri: Uri): String =
         if (it.moveToFirst()) it.getString(0) else null
     } ?: uri.lastPathSegment.orEmpty()
 
-/** Возвращает путь в бакете app-icons */
+/** Возвращает путь в бакете bs-app-icons */
 private suspend fun uploadIcon(c: Context, companyId: String, uri: Uri): String {
     val mime = c.contentResolver.getType(uri)
     val ext = when (mime) {
@@ -108,7 +108,7 @@ private suspend fun uploadIcon(c: Context, companyId: String, uri: Uri): String 
     val bytes = withContext(Dispatchers.IO) { c.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
     require(bytes.size <= MAX_ICON) { "Иконка больше 2 МБ" }
     val path = "$companyId/${UUID.randomUUID()}.$ext"
-    Api.upload("app-icons", path, bytes.toRequestBody(mime!!.toMediaType()))
+    Api.upload("bs-app-icons", path, bytes.toRequestBody(mime!!.toMediaType()))
     return path
 }
 
@@ -235,12 +235,12 @@ fun AppEditor(nav: NavController, companyId: String, id: String?) {
                     }
                     val uploaded = mutableListOf<Pair<String, String>>()
                     try {
-                        val iconPath = icon?.let { uri -> uploadIcon(context, companyId, uri).also { uploaded += "app-icons" to it } }
+                        val iconPath = icon?.let { uri -> uploadIcon(context, companyId, uri).also { uploaded += "bs-app-icons" to it } }
                             ?: prev?.iconPath
                         val apkPath = if (picked != null) {
                             "$companyId/${UUID.randomUUID()}.apk".also {
-                                Api.upload("apk-files", it, picked.first.asRequestBody(ApkValidator.MIME.toMediaType()))
-                                uploaded += "apk-files" to it
+                                Api.upload("bs-apk-files", it, picked.first.asRequestBody(ApkValidator.MIME.toMediaType()))
+                                uploaded += "bs-apk-files" to it
                             }
                         } else prev!!.apkPath
                         val info = picked?.second
@@ -256,8 +256,8 @@ fun AppEditor(nav: NavController, companyId: String, id: String?) {
                     }
                     // старые файлы больше не нужны
                     if (prev != null) {
-                        if (picked != null) runCatching { Api.removeFile("apk-files", prev.apkPath) }
-                        if (icon != null) prev.iconPath?.let { runCatching { Api.removeFile("app-icons", it) } }
+                        if (picked != null) runCatching { Api.removeFile("bs-apk-files", prev.apkPath) }
+                        if (icon != null) prev.iconPath?.let { runCatching { Api.removeFile("bs-app-icons", it) } }
                     }
                     picked?.first?.delete()
                     nav.popBackStack()
