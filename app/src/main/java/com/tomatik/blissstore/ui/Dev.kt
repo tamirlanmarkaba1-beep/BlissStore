@@ -69,6 +69,10 @@ fun DevScreen(nav: NavController) {
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 130.dp)) {
             item {
+                if (company != null) PillButton(
+                    "+ создать приложение",
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                ) { nav.navigate("publish/${company.id}/new") }
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -80,6 +84,12 @@ fun DevScreen(nav: NavController) {
                 LoaderStatus(apps)
             }
             val items = apps.data.orEmpty()
+            if (company != null && items.isEmpty() && !apps.loading) item {
+                Text(
+                    "Приложений пока нет. Нажмите «создать приложение», выберите APK, и после проверки модератором оно появится в магазине.",
+                    color = TextDim, modifier = Modifier.padding(24.dp),
+                )
+            }
             itemsIndexed(items, key = { _, a -> a.id }) { i, a ->
                 AppCard(a, i, items.size) { nav.navigate("app/${a.id}") }
                 if (a.status != "approved") Text(

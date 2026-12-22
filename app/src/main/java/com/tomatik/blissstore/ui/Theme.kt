@@ -1,6 +1,7 @@
 package com.tomatik.blissstore.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -60,5 +61,7 @@ fun BlissTheme(content: @Composable () -> Unit) = MaterialTheme(
         surfaceContainerHigh = CardGray,
     ),
     typography = NunitoType,
-    content = content,
-)
+) {
+    // Surface задаёт цвет текста по умолчанию; без него текст рисовался чёрным
+    Surface(color = Color.Black, contentColor = TextMain, content = content)
+}
