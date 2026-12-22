@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.BlissStore" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+    <color name="ic_launcher_bg">#383838</color>
+</resources>
